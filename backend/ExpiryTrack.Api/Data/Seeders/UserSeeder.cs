@@ -10,7 +10,7 @@ public static class UserSeeder
     {
         // look up role ids by name
         var roles = await db.Roles.ToDictionaryAsync(r => r.Name, r => r.Id);
-        
+
         // load departments from database
         var departments = await db.Departments.ToDictionaryAsync(d => d.Name);
 
@@ -36,14 +36,17 @@ public static class UserSeeder
         // Sales
         var salesManager = CreateUser("Andrew", "Cope", "andrew.cope@test.com", "Manager123!", manager, departments["Sales"].Id);
         var salesEmployee1 = CreateUser("Alex", "Turner", "alex.turner@test.com", "Employee123!", employee, departments["Sales"].Id);
+        var salesEmployee2 = CreateUser("Laura", "Miller", "laura.miller@test.com", "Employee123!", employee, departments["Sales"].Id);
 
         // Operations
         var operationsManager = CreateUser("Matt", "Davis", "matt.davis@test.com", "Manager123!", manager, departments["Operations"].Id);
         var operationsEmployee1 = CreateUser("Sophie", "Clark", "sophie.clark@test.com", "Employee123!", employee, departments["Operations"].Id);
+        var operationsEmployee2 = CreateUser("Daniel", "Wilson", "daniel.wilson@test.com", "Employee123!", employee, departments["Operations"].Id);
 
         // HR 
         var hrManager = CreateUser("Kate", "Taylor", "kate.taylor@test.com", "Manager123!", manager, departments["HR"].Id);
         var hrEmployee1 = CreateUser("Emily", "Moore", "emily.moore@test.com", "Employee123!", employee, departments["HR"].Id);
+        var hrEmployee2 = CreateUser("Peter", "White", "peter.white@test.com", "Employee123!", employee, departments["HR"].Id);
 
         db.Users.AddRange(
             adminUser, financeUser,
@@ -51,7 +54,7 @@ public static class UserSeeder
             marketingManager, marketingEmployee1, marketingEmployee2,
             salesManager, salesEmployee1,
             operationsManager, operationsEmployee1,
-            hrManager, hrEmployee1);
+            hrManager, hrEmployee1, hrEmployee2);
         await db.SaveChangesAsync();
 
         // the managers have Ids only after being saved

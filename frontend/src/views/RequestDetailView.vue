@@ -164,7 +164,8 @@ async function managerAction(action: string) {
         managerError.value = `Could not send decision (error ${response.status}).`
         return
     }
-    
+    // clear the coment after the action is saved
+    managerComment.value = ''
     await loadRequest()
 }
 
@@ -484,7 +485,7 @@ onUnmounted(() => {
                 <tr v-for="(action, index) in request.actions" :key="index">
                     <td>
                         <div class="when-date">{{ formatDate(action.createdAt) }}</div>
-                        <div>{{ formatTime(action.createdAt) }}</div>
+                        <div class="when-date">{{ formatTime(action.createdAt) }}</div>
                     </td>
                     <td class="step">{{ formatLabel(action.type) }}</td>
                     <td>{{ action.actorUserName }}</td>

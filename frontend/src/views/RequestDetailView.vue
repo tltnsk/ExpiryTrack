@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted, computed } from 'vue'
+import { ref, onMounted, computed, onUnmounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { formatDate, formatDateTime, formatLabel, formatMoney} from '@/utils/format'
@@ -164,7 +164,7 @@ async function managerAction(action: string) {
         managerError.value = `Could not send decision (error ${response.status}).`
         return
     }
-
+    
     await loadRequest()
 }
 
@@ -316,6 +316,21 @@ function formatTime(value: string) {
     const utc = value.endsWith('Z') ? value : value + 'Z'
     return new Date(utc).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
 }
+
+// reload when user comes back to this tab
+function reloadWhenVisible() {
+    if (document.visibilityState === 'visible') loadRequest()
+}
+
+onMounted(() => {
+    window.addEventListener('focus', loadRequest)
+    document.addEventListener('visibilitychange', reloadWhenVisible)
+})
+
+onUnmounted(() => {
+    window.removeEventListener('focus', loadRequest)
+    document.removeEventListener('visibilitychange', reloadWhenVisible)
+})
 </script>
 
 <template>
@@ -469,7 +484,7 @@ function formatTime(value: string) {
                 <tr v-for="(action, index) in request.actions" :key="index">
                     <td>
                         <div class="when-date">{{ formatDate(action.createdAt) }}</div>
-                        <div class="muted">{{ formatTime(action.createdAt) }}</div>
+                        <div>{{ formatTime(action.createdAt) }}</div>
                     </td>
                     <td class="step">{{ formatLabel(action.type) }}</td>
                     <td>{{ action.actorUserName }}</td>
@@ -481,9 +496,9 @@ function formatTime(value: string) {
                         <span class="state" :class="action.toStatus">{{ formatLabel(action.toStatus) }}</span>
                     </td>
                     <td>
-                        <div v-if="action.recommendation"><span class="muted">Recommendation:</span> {{ action.recommendation }}</div>
+                        <div v-if="action.recommendation"><span>Recommendation:</span> {{ action.recommendation }}</div>
                         <div v-if="action.comment" class="comment">{{ action.comment }}</div>
-                        <span v-if="!action.recommendation && !action.comment" class="muted">-</span>
+                        <span v-if="!action.recommendation && !action.comment">-</span>
                     </td>
                 </tr>
             </tbody>

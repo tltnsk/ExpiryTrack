@@ -318,6 +318,12 @@ function formatTime(value: string) {
     return new Date(utc).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
 }
 
+// only the day of a date and time, in the user's time zone
+function formatDay(value: string) {
+    const utc = value.endsWith('Z') ? value : value + 'Z'
+    return new Date(utc).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric'})
+}
+
 // reload when user comes back to this tab
 function reloadWhenVisible() {
     if (document.visibilityState === 'visible') loadRequest()
@@ -364,7 +370,7 @@ onUnmounted(() => {
                 </div>
                 <div>
                     <span>Submitted</span>
-                    <strong>{{ formatDate(request.submittedAt) }}</strong>
+                    <strong>{{ formatDay(request.submittedAt) }}</strong>
                 </div>
             </div>
             <p class="justification">{{ request.justification ?? 'No justification.' }}</p>
@@ -484,7 +490,7 @@ onUnmounted(() => {
             <tbody>
                 <tr v-for="(action, index) in request.actions" :key="index">
                     <td>
-                        <div class="when-date">{{ formatDate(action.createdAt) }}</div>
+                        <div class="when-date">{{ formatDay(action.createdAt) }}</div>
                         <div class="when-date">{{ formatTime(action.createdAt) }}</div>
                     </td>
                     <td class="step">{{ formatLabel(action.type) }}</td>

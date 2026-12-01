@@ -92,8 +92,8 @@ const waitingForOthers = computed(() => dashboard.value ? dashboard.value.myOpen
         <header class="greeting">
             <p class="summary">
                 <template v-if="todos.length === 0">Nothing needs you right now</template>
-                <template v-else>You have <strong>{{ todos.length }}</strong> {{ todos.length === 1 ? 'thing' : 'things' }} to do.</template>
-                {{ expiringIn30Days }} of your items expire in the next 30 days.
+                <template v-else>You have <strong>{{ todos.length }}</strong> {{ todos.length === 1 ? 'thing' : 'things' }} to do. </template>
+                <strong>{{ expiringIn30Days }}</strong> of your items expire in the next 30 days.
             </p>
         </header>
 

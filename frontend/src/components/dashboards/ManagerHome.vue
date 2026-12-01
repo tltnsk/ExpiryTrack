@@ -336,12 +336,27 @@ h3 {
 .table-link {
     font-weight: 600;
     white-space: nowrap;
+    text-decoration: none;
+    background-color: rgb(218, 225, 243);
+    padding: 3px;
+    border-radius: 5px;
+}
+
+.table-link:hover {
+    opacity: 0.5;
 }
 
 .side section + section {
     margin-top: 32px;
 }
 
+.see-all {
+    text-decoration: none;
+}
+
+.see-all:hover {
+    opacity: 0.5;
+}
 
 .table-box {
   background: white;
@@ -364,9 +379,6 @@ th {
   background: #f9fafb;
 }
 
-th + th {
-  border-left: 1px solid #eceef1;
-}
 
 tbody tr:last-child td {
   border-bottom: none;

@@ -19,7 +19,7 @@ public class RequestAction
     public int RequestId { get; set; }
     public RenewalRequest Request { get; set; } = null!;
 
-    // NULL = system (daily expiry job)
+    // null means the action was performed by the system (the daily expiration job)
     public int? ActorUserId { get; set; }
     public User? ActorUser { get; set; }
 }

@@ -206,7 +206,12 @@ h3 {
     display: grid;
     grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
     gap: 16px;
-    align-items: start;
+}
+
+.top .box:last-child {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
 }
 
 .box {

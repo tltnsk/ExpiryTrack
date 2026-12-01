@@ -94,7 +94,7 @@ main {
   margin: 20px 12px 6px;
   font-weight: 500;
   letter-spacing: 0.08em;
-  opacity: 0.5;
+  opacity: 0.75;
 }
 
 .nav-heading:first-child {
@@ -137,9 +137,8 @@ main {
   align-items: center;
   gap: 10px;
   padding: 12px;
-  border: 1px solid rgba(78, 69, 69, 0.25);
+  border: 1px solid rgba(90, 82, 82, 0.25);
   border-radius: 10px;
-  box-shadow: 0 1px 3px rgba(245, 234, 234, 0.285);
 }
 
 /* initials */

@@ -8,6 +8,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ExpiryTrack.Api.Services;
 
+// the logic for creating, updating, reassigning, cancelling and importing items
+// the controller calls these methods and turns the ItemResult into an HTTP response
 public class ItemService
 {
     private readonly AppDbContext _db;
@@ -36,6 +38,8 @@ public class ItemService
             .SingleAsync(u => u.Id == userId);
     }
 
+    // checks the data of a new item (used by both create and import)
+    // returns the error message or null if everything is fine
     private async Task<string?> CheckNewItem(User currentUser, CreateItemRequest request)
     {
         if (currentUser.DepartmentId == null)
@@ -51,6 +55,7 @@ public class ItemService
                 return "Select the responsible employee.";
             }
 
+            // the selected employee must exist, be active, be an employee and be in the same department
             var responsibleUser = await _db.Users
                 .Include(u => u.Role)
                 .SingleOrDefaultAsync(u => u.Id == request.ResponsibleUserId);
@@ -106,6 +111,8 @@ public class ItemService
         return null;
     }
 
+    // creates the item, its first period, the history record and the notification
+    // it is called inside a transaction, so if something fails nothing is saved
     private async Task<Item> AddNewItem(User currentUser, CreateItemRequest request)
     {
         int responsibleUserId = currentUser.Role.Name == "Employee" ? currentUser.Id : request.ResponsibleUserId!.Value;
@@ -136,6 +143,7 @@ public class ItemService
             CreatedAt = now,
         };
 
+        // the item is saved first because the period needs the item's id
         _db.Items.Add(item);
         await _db.SaveChangesAsync();
 
@@ -156,6 +164,7 @@ public class ItemService
         // set the current period 
         item.CurrentPeriodId = period.Id;
 
+        // the first record in the item history (FromState is null because the item is new)
         _db.ItemStateHistory.Add(new ItemStateHistory
         {
             ItemId = item.Id,
@@ -166,6 +175,7 @@ public class ItemService
             ChangedAt = now,
         });
 
+        // if a manager created the item for an employee, notify that employee
         if (responsibleUserId != currentUser.Id)
         {
             _db.Notifications.Add(new Notification
@@ -183,6 +193,7 @@ public class ItemService
         return item;
     }
 
+    // creates a new item after checking the data   
     public async Task<ItemResult> CreateAsync(int userId, CreateItemRequest request)
     {
         // load the logged in user
@@ -198,13 +209,18 @@ public class ItemService
         }
 
         // save item, first period and history in one transaction
+        // in this way either everything is saved or nothing is
         await using var transaction = await _db.Database.BeginTransactionAsync();
         Item item = await AddNewItem(currentUser, request);
+
+        // nothing is saved until Commit
+        // if something fails before this, all the changes are undone
         await transaction.CommitAsync();
 
         return new ItemResult { Item = item };
     }
 
+    // updates the descriptive fields of an item
     public async Task<ItemResult> UpdateAsync(int id, int userId, UpdateItemRequest request)
     {
         // load the item and the current user
@@ -223,6 +239,7 @@ public class ItemService
             return new ItemResult { Error = "Only Active and Expiring Soon items can be updated." };
         }
 
+        // dates and cost are not changed here, they only change through a renewal
         item.Name = request.Name.Trim();
         item.Description = request.Description;
         item.Provider = request.Provider;
@@ -241,6 +258,7 @@ public class ItemService
         return new ItemResult { Item = item };
     }
 
+    // a manager gives the item to another employee from the same department
     public async Task<ItemResult> ReassignAsync(int id, int userId, ReassignItemRequest request)
     {
         // the manager who reassigns the item 
@@ -293,6 +311,7 @@ public class ItemService
 
         var now = DateTime.UtcNow;
         // no link to the item 
+        // after the reassignment the previous employee can no longer open it
         _db.Notifications.Add(new Notification
         {
             Type = "ItemReassigned",
@@ -302,10 +321,12 @@ public class ItemService
             CreatedAt = now
         });
 
+        // change the responsible employee
         item.ResponsibleUserId = assignedUser.Id;
         item.ResponsibleUser = assignedUser;
 
 
+        // notify the new employee
         _db.Notifications.Add(new Notification
         {
             Type = "ItemReassigned",
@@ -321,13 +342,15 @@ public class ItemService
         }
         catch (DbUpdateConcurrencyException)
         {
-            // someone else changed the item's state after we checked it, so nothing was saved
+            // LifecycleState is a concurrency token, so the UPDATE only matches the row if the state is still the one we loaded
+            // if someone else changed the state in the meantime, 0 rows match and nothing is saved
             return new ItemResult
             { Error = "Someone else changed this item at the same time. Reload the page and try again." };
         }
         return new ItemResult { Item = item };
     }
 
+    // a manager stops tracking an item, it is not deleted, only marked as Cancelled
     public async Task<ItemResult> CancelAsync(int id, int userId)
     {
         User currentUser = await LoadCurrentUser(userId);
@@ -343,6 +366,8 @@ public class ItemService
             return new ItemResult { Error = "Only Active and Expiring Soon items can be cancelled." };
         }
 
+        // an item with an open renewal request can't be cancelled,
+        // the request has to be completed or rejected first
         bool hasOpenRequest = await _db.RenewalRequests.AnyAsync(r =>
             r.PeriodId == item.CurrentPeriodId && r.Status != RequestStatus.Rejected && r.Status != RequestStatus.Completed);
         if (hasOpenRequest)
@@ -357,6 +382,7 @@ public class ItemService
         item.LifecycleState = LifecycleState.Cancelled;
         item.StateChangedAt = now;
 
+        // save the state change in the item history
         _db.ItemStateHistory.Add(new ItemStateHistory
         {
             ItemId = item.Id,
@@ -367,6 +393,7 @@ public class ItemService
             ChangedAt = now,
         });
 
+        // notify the responsible employee
         _db.Notifications.Add(new Notification
         {
             Type = "ItemCancelled",
@@ -389,9 +416,12 @@ public class ItemService
         return new ItemResult { Item = item };
     }
 
+    // imports items from an Excel file (only managers can do this)
+    // all rows must be valid, otherwise nothing is imported
     public async Task<ItemResult> ImportAsync(int userId, Stream file)
     {
         var result = new ItemResult();
+        // load the logged in user
         var currentUser = await _db.Users
             .Include(u => u.Role)
             .SingleAsync(u => u.Id == userId);
@@ -412,6 +442,7 @@ public class ItemService
         {
             var sheet = workbook.Worksheet(1); // the first sheet
 
+            // the first row must have exactly these column names 
             string[] headers =
             {
                 "Name", "Category", "Responsible email", "Start date", "Expiration date", "Cost", "Provider",
@@ -426,6 +457,7 @@ public class ItemService
                 }
             }
 
+            // find the last row with data, row 1 is the header so there must be at least row 2
             var lastUsedRow = sheet.LastRowUsed();
             if (lastUsedRow == null || lastUsedRow.RowNumber() < 2)
             {
@@ -436,8 +468,11 @@ public class ItemService
             // the rows that could be read
             var requests = new List<(int Row, CreateItemRequest Request)>();
 
+            // read and check every row, the valid ones are kept in the list above
+            // continue skips to the next row after an error
             for (int row = 2; row <= lastRow; row++)
             {
+                // skip empty rows
                 if (sheet.Row(row).IsEmpty()) continue;
 
                 var name = sheet.Cell(row, 1).GetString().Trim();
@@ -469,6 +504,7 @@ public class ItemService
                     continue;
                 }
 
+                // if column 4 cant be read as a date, add an error to this row and skip it
                 if (!sheet.Cell(row, 4).TryGetValue(out DateTime startDate))
                 {
                     result.RowErrors.Add($"Row {row}: Start date is invalid.");
@@ -540,6 +576,8 @@ public class ItemService
             }
 
             // if all rows are valid save the items in one transaction
+            // if one item fails, none of the items from the file are saved,
+            // so the manager can fix the file and import it again without getting duplicates
             await using var transaction = await _db.Database.BeginTransactionAsync();
             foreach (var (row, request) in requests)
             {

@@ -6,6 +6,8 @@ using ExpiryTrack.Api.Models.Enums;
 
 namespace ExpiryTrack.Api.Services;
 
+// the renewal workflow: submit, finance review, approve, reject, clarification and complete
+// every step changes the request status, adds a RequestAction to the history and sends a notification
 public class RenewalService
 {
     private readonly AppDbContext _db;
@@ -15,24 +17,29 @@ public class RenewalService
         _db = db;
     }
 
+    // the employee submits a renewal request for their item
     public async Task<RenewalResult> SubmitAsync(int itemId, int userId, SubmitRenewalRequest data)
     {
+        // load the item with its current period, department and category
         Item? item = await _db.Items.Where(i => i.Id == itemId)
              .Include(i => i.CurrentPeriod)
              .Include(i => i.Department)
              .Include(i => i.Category)
              .FirstOrDefaultAsync();
 
+        // only the responsible employee can submit a request for the item
         if (item == null || userId != item.ResponsibleUserId)
         {
             return new RenewalResult { NotFound = true };
         }
 
+        // renewal is only possible when the item is expiring soon or already expired
         if (item.LifecycleState != LifecycleState.ExpiringSoon && item.LifecycleState != LifecycleState.Expired)
         {
             return new RenewalResult { Error = $"{item.Name} can only be renewed when it is expiring soon or expired." };
         }
 
+        // only one open request per period
         bool openRequest = await _db.RenewalRequests
             .Where(r => r.PeriodId == item.CurrentPeriodId)
             .Where(r => r.Status != RequestStatus.Completed && r.Status != RequestStatus.Rejected)
@@ -56,6 +63,7 @@ public class RenewalService
             return new RenewalResult { Error = "The proposed expiration date must be later than today." };
         }
 
+        // department needs a manager
         if (item.Department.ManagerId == null)
         {
             return new RenewalResult { Error = "There is no department manager to forward the request to." };
@@ -66,6 +74,8 @@ public class RenewalService
             return new RenewalResult { Error = "A proposed cost is required for renewals in this category." };
         }
 
+        // finance reviews the request only if the category requires it
+        // and the cost is at or above the threshold (no threshold means it is always reviewed)
         var needsReview = data.ProposedCost != null && item.Category.RequiresFinancialReview &&
                           (item.Category.FinanceReviewThreshold == null ||
                            data.ProposedCost >= item.Category.FinanceReviewThreshold);
@@ -83,6 +93,7 @@ public class RenewalService
 
         DateTime now = DateTime.UtcNow;
 
+        // the first status depends on whether finance needs to review it
         RenewalRequest request = new RenewalRequest
         {
             Status = needsReview ? RequestStatus.PendingFinancialReview : RequestStatus.PendingManagerApproval,
@@ -95,6 +106,7 @@ public class RenewalService
             SubmittedAt = now,
         };
 
+        // the first record in the request history
         RequestAction action = new RequestAction
         {
             ActionType = RequestActionType.Submitted,
@@ -103,10 +115,11 @@ public class RenewalService
             ActorUserId = userId,
             CreatedAt = now,
         };
-
+        // adding the action to request.Actions saves it together with the request
         request.Actions.Add(action);
         _db.RenewalRequests.Add(request);
 
+        // notify the next person: all active finance officers or the manager directly
         if (needsReview)
         {
             List<User> financeOfficers = await _db.Users
@@ -140,10 +153,13 @@ public class RenewalService
             _db.Notifications.Add(notification);
         }
 
+        // one SaveChanges, so the request, the action and the notifications are saved together
         await _db.SaveChangesAsync();
         return new RenewalResult { Request = request };
     }
 
+    // a finance officer gives a recommendation (Approve or Reject), it only advises the manager
+    // after the review the request always goes to the manager
     public async Task<RenewalResult> FinanceReviewAsync(int requestId, int userId, FinanceReviewRequest data)
     {
         RenewalRequest? request = await _db.RenewalRequests
@@ -152,11 +168,13 @@ public class RenewalService
             .ThenInclude(i => i.Department)
             .SingleOrDefaultAsync(r => r.Id == requestId);
 
+        // a request that doesn't need a review is treated as not found here
         if (request == null || !request.NeedsFinancialReview)
         {
             return new RenewalResult { NotFound = true };
         }
 
+        // the request must still be waiting for the review
         if (request.Status != RequestStatus.PendingFinancialReview)
         {
             return new RenewalResult { Error = "This request has already been processed." };
@@ -165,6 +183,7 @@ public class RenewalService
         request.Status = RequestStatus.PendingManagerApproval;
         DateTime now = DateTime.UtcNow;
 
+        // save the recommendation and the comment in the request history
         RequestAction action = new RequestAction
         {
             ActionType = RequestActionType.FinanceReviewed,
@@ -178,6 +197,7 @@ public class RenewalService
 
         request.Actions.Add(action);
 
+        // notify the manager that the request is ready for a decision
         if (request.Period.Item.Department.ManagerId != null)
         {
             Notification notification = new Notification()
@@ -192,6 +212,7 @@ public class RenewalService
             _db.Notifications.Add(notification);
         }
 
+        // Status is a concurrency token, so if someone changed it at the same time SaveChanges throws
         try
         {
             await _db.SaveChangesAsync();
@@ -205,6 +226,7 @@ public class RenewalService
         return new RenewalResult { Request = request };
     }
 
+    // the department manager approves the request
     public async Task<RenewalResult> ApproveAsync(int requestId, int userId, ManagerDecisionRequest data)
     {
         RenewalRequest? request = await _db.RenewalRequests.Include(r => r.Period)
@@ -212,6 +234,7 @@ public class RenewalService
             .ThenInclude(i => i.Department)
             .SingleOrDefaultAsync(r => r.Id == requestId);
 
+        // only the manager of the item's department can decide (for others the request is not found)
         if (request == null || request.Period.Item.Department.ManagerId != userId)
         {
             return new RenewalResult { NotFound = true };
@@ -233,6 +256,7 @@ public class RenewalService
         DateTime now = DateTime.UtcNow;
         request.DecidedAt = now;
 
+        // save the decision in the request history
         RequestAction action = new RequestAction
         {
             ActionType = RequestActionType.Approved,
@@ -245,6 +269,7 @@ public class RenewalService
 
         request.Actions.Add(action);
 
+        // notify the employee so they can complete the renewal
         Notification notification = new Notification()
         {
             Type = "RequestApproved",
@@ -269,6 +294,7 @@ public class RenewalService
         return new RenewalResult { Request = request };
     }
 
+    // the manager rejects the request, a reason is required
     public async Task<RenewalResult> RejectAsync(int requestId, int userId, ManagerDecisionRequest data)
     {
         RenewalRequest? request = await _db.RenewalRequests.Include(r => r.Period)
@@ -281,6 +307,8 @@ public class RenewalService
             return new RenewalResult { NotFound = true };
         }
 
+        // can be rejected while waiting for the manager, while waiting for clarification,
+        // or when it is approved (only in the case below)
         if (request.Status != RequestStatus.PendingManagerApproval && request.Status != RequestStatus.ClarificationRequired && request.Status != RequestStatus.Approved)
         {
             return new RenewalResult { Error = "Cannot process the renewal request." };
@@ -293,11 +321,13 @@ public class RenewalService
             return new RenewalResult { Error = "An approved request can only be rejected once its proposed expiration date has passed." };
         }
 
+        // the reason is required so the employee knows why
         if (string.IsNullOrWhiteSpace(data.Comment))
         {
             return new RenewalResult { Error = "Reason is required when rejecting a request." };
         }
 
+        // keep the old status for the history record
         RequestStatus oldStatus = request.Status;
         request.Status = RequestStatus.Rejected;
         DateTime now = DateTime.UtcNow;
@@ -315,6 +345,7 @@ public class RenewalService
 
         request.Actions.Add(action);
 
+        // notify the employee, they can submit a new request after this
         Notification notification = new Notification()
         {
             Type = "RequestRejected",
@@ -339,6 +370,7 @@ public class RenewalService
         return new RenewalResult { Request = request };
     }
 
+    // the manager asks the employee one question before deciding
     public async Task<RenewalResult> ClarificationAsync(int requestId, int userId, ManagerDecisionRequest data)
     {
         RenewalRequest? request = await _db.RenewalRequests.Include(r => r.Period)
@@ -371,6 +403,7 @@ public class RenewalService
             return new RenewalResult { Error = "Must provide a question for clarification." };
         }
 
+        // the request waits for the employee's answer
         request.Status = RequestStatus.ClarificationRequired;
         DateTime now = DateTime.UtcNow;
 
@@ -386,6 +419,7 @@ public class RenewalService
 
         request.Actions.Add(action);
 
+        // notify the employee to answer
         Notification notification = new Notification()
         {
             Type = "ClarificationRequested",
@@ -410,6 +444,7 @@ public class RenewalService
         return new RenewalResult { Request = request };
     }
 
+    // the employee answers the manager's question and the request goes back to the manager
     public async Task<RenewalResult> AnswerClarificationAsync(int requestId, int userId, ClarificationAnswerRequest data)
     {
         RenewalRequest? request = await _db.RenewalRequests.Include(r => r.Period)
@@ -417,6 +452,7 @@ public class RenewalService
             .ThenInclude(i => i.Department)
             .SingleOrDefaultAsync(r => r.Id == requestId);
 
+        // only the responsible employee can answer
         if (request == null || request.Period.Item.ResponsibleUserId != userId)
         {
             return new RenewalResult { NotFound = true };
@@ -447,6 +483,7 @@ public class RenewalService
 
         request.Actions.Add(action);
 
+        // notify the manager that the answer is there
         if (request.Period.Item.Department.ManagerId != null)
         {
             Notification notification = new Notification()
@@ -473,6 +510,8 @@ public class RenewalService
         return new RenewalResult { Request = request };
     }
 
+    // the employee completes an approved request, this creates the new lifecycle period
+    // and moves the item back to Active or Expiring Soon
     public async Task<RenewalResult> CompleteAsync(int requestId, int userId)
     {
         DateTime now = DateTime.UtcNow;
@@ -489,6 +528,7 @@ public class RenewalService
                 .ThenInclude(i => i.Department)
             .SingleOrDefaultAsync(r => r.Id == requestId);
 
+        // only the responsible employee can complete it
         if (request == null || request.Period.Item.ResponsibleUserId != userId)
         {
             return new RenewalResult { NotFound = true };
@@ -544,6 +584,7 @@ public class RenewalService
             _db.Notifications.Add(notification);
         }
 
+        // the day after the current period ends
         DateOnly daysAfterOld = request.Period.ExpirationDate.AddDays(1);
 
         LifecyclePeriod period = new LifecyclePeriod()

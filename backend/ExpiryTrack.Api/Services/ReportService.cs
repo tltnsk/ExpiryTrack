@@ -6,6 +6,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ExpiryTrack.Api.Services;
 
+// builds the data for the Reports page (administrator, department manager and finance officer)
+// everything is counted from the items the user is allowed to see
 public class ReportService
 {
     private readonly AppDbContext _db;
@@ -23,6 +25,7 @@ public class ReportService
         _db = db;
     }
 
+    // returns the whole report: expiring items, categories, top providers, top employees and renewals
     public async Task<ReportResponse> GetReportAsync(int userId)
     {
         User currentUser = await LoadCurrentUser(userId);
@@ -69,9 +72,11 @@ public class ReportService
         DateOnly today = DateOnly.FromDateTime(DateTime.UtcNow);
         foreach (Item item in items)
         {
+            // only items that are still running, expired items are not counted here
             if (item.LifecycleState == LifecycleState.ExpiringSoon || item.LifecycleState == LifecycleState.Active)
             {
                 int daysLeft = item.CurrentPeriod!.ExpirationDate.DayNumber - today.DayNumber;
+                // the date has passed but the daily check hasn't marked it as expired yet, so skip it
                 if (daysLeft < 0)
                 {
                     continue;
@@ -92,7 +97,7 @@ public class ReportService
             }
         }
 
-        // group items by category and calculate the number of items and their total cost
+        // number of items and total cost per category
         List<CategoryReportRow> categoryReportRows = new List<CategoryReportRow>();
         var groupedByCategory = items.GroupBy(i => i.Category);
 
@@ -102,6 +107,7 @@ public class ReportService
             {
                 CategoryName = group.Key.Name,
                 ItemCount = group.Count(),
+                // items without a cost count as 0
                 TotalCost = group.Sum(i => i.CurrentPeriod!.Cost) ?? 0
             });
         }

@@ -7,6 +7,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ExpiryTrack.Api.Services;
 
+// the logic for managing users, only the administrator can use it
+// the controller turns the UserResult into 404 (NotFound), 400 (Error) or 409 (Conflict)
 public class UserService
 {
     private readonly AppDbContext _db;
@@ -15,19 +17,24 @@ public class UserService
         _db = db;
     }
 
+    // creates a new user account
     public async Task<UserResult> CreateAsync(CreateUserRequest request)
     {
         var email = request.Email.Trim();
 
+        // the email must be unique
         if (await _db.Users.AnyAsync(u => u.Email == email))
             return new UserResult { Conflict = "A user with this email exists already." };
 
+        // the role must exist
         var role = await _db.Roles.SingleOrDefaultAsync(r => r.Name == request.Role);
         if (role == null) return new UserResult { Error = "Unknown role." };
 
+        // check the department rules for this role
         var departmentError = await CheckDepartment(role.Name, request.DepartmentId);
         if (departmentError != null) return new UserResult { Error = departmentError };
 
+        // a department can have only one manager
         if (role.Name == "DepartmentManager" && await DepartmentHasManager(request.DepartmentId!.Value))
             return new UserResult { Conflict = "This department already has a department manager." };
 
@@ -47,10 +54,12 @@ public class UserService
         _db.Users.Add(user);
         await _db.SaveChangesAsync();
 
+        // load the user again with the role and department, so the response has their names
         var created = await LoadUser(user.Id);
         return new UserResult { User = created };
     }
 
+    // changes the name and email, the role and department can't be changed
     public async Task<UserResult> UpdateAsync(int id, UpdateUserRequest request)
     {
         var user = await LoadUser(id);
@@ -59,6 +68,7 @@ public class UserService
             return new UserResult { NotFound = true };
 
         var email = request.Email.Trim();
+        // the new email can't belong to another user
         if (await _db.Users.AnyAsync(u => u.Email == email && u.Id != id))
             return new UserResult { Conflict = "A user with this email already exists." };
 
@@ -71,6 +81,8 @@ public class UserService
         return new UserResult { User = updated };
     }
 
+    // activates or deactivates a user, users are never deleted
+    // a deactivated user can't log in anymore
     public async Task<UserResult> SetActiveAsync(int id, int currentUserId, SetUserActiveRequest request)
     {
         var user = await LoadUser(id);
@@ -101,9 +113,11 @@ public class UserService
             if (hasOpenRequests)
                 return new UserResult { Conflict = "This user has open renewal requests." };
 
+            // the department's manager must be replaced first
             if (await _db.Departments.AnyAsync(d => d.ManagerId == id))
                 return new UserResult { Conflict = "This user manages a department. Assign another manager first." };
 
+            // requests waiting for financial review need at least one active finance officer
             if (user.Role.Name == "FinanceOfficer")
             {
                 bool otherFinanceOfficer = await _db.Users.AnyAsync(u =>
@@ -123,6 +137,7 @@ public class UserService
             }
         }
 
+        // all checks passed, save the new status
         user.IsActive = request.IsActive;
         await _db.SaveChangesAsync();
 

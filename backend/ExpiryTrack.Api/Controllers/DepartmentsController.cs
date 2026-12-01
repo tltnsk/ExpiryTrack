@@ -136,6 +136,7 @@ public class DepartmentsController : ControllerBase
         return Ok(ToResponse(department));
     }
 
+    // maps a department entity to a DTO sent to the frontend
     private static DepartmentResponse ToResponse(Department department)
     {
         return new DepartmentResponse
@@ -149,6 +150,7 @@ public class DepartmentsController : ControllerBase
         };
     }
 
+    // copies the fields from the requst dto to the Department entity
     private static void CopyFromRequest(DepartmentRequest request, Department department)
     {
         department.Name = request.Name;

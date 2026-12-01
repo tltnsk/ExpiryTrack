@@ -118,6 +118,7 @@ public class UsersController : ControllerBase
         return Ok(UserResponse.FromUser(result.User!));
     }
 
+    // GET /api/employees
     // get the employees from the current manager's department
     [HttpGet("employees")]
     [Authorize(Roles = "DepartmentManager")]

@@ -24,6 +24,8 @@ public class RenewalRequestsController : ControllerBase
         _db = db;
     }
 
+    // submit a renewal request for an item
+    // POST /api/items/{itemId}/requests
     [HttpPost("items/{itemId:int}/requests")]
     [Authorize(Roles = "Employee")]
     public async Task<IActionResult> Submit(int itemId, SubmitRenewalRequest data)
@@ -34,7 +36,9 @@ public class RenewalRequestsController : ControllerBase
         return Created($"/api/requests/{result.Request!.Id}", RenewalRequestResponse.FromRequest(result.Request!));
     }
 
+    // get one request 
     // GET /api/requests/{id}
+    // we also check if the user can see the actual request
     [HttpGet("requests/{id:int}")]
     public async Task<IActionResult> GetById(int id)
     {
@@ -90,7 +94,7 @@ public class RenewalRequestsController : ControllerBase
         return NotFound();
     }
 
-    // all requests 
+    // all requests by role
     [HttpGet("requests")]
     public async Task<IActionResult> GetAllRequests()
     {
@@ -140,6 +144,8 @@ public class RenewalRequestsController : ControllerBase
         return Ok(responses);
     }
 
+    // record a financial review for a renewal request
+    // the review details come from the JSON body
     [HttpPost("requests/{id:int}/finance-review")]
     [Authorize(Roles = "FinanceOfficer")]
     public async Task<IActionResult> PostFinanceReview(int id, FinanceReviewRequest data)
@@ -153,6 +159,7 @@ public class RenewalRequestsController : ControllerBase
         return Ok(RenewalRequestResponse.FromRequest(result.Request!));
     }
 
+    // approve the renewal request
     [HttpPost("requests/{id:int}/approve")]
     [Authorize(Roles = "DepartmentManager")]
     public async Task<IActionResult> PostApprove(int id, ManagerDecisionRequest data)
@@ -166,6 +173,7 @@ public class RenewalRequestsController : ControllerBase
         return Ok(RenewalRequestResponse.FromRequest(result.Request!));
     }
 
+    // reject the renewal request
     [HttpPost("requests/{id:int}/reject")]
     [Authorize(Roles = "DepartmentManager")]
     public async Task<IActionResult> PostReject(int id, ManagerDecisionRequest data)
@@ -179,6 +187,7 @@ public class RenewalRequestsController : ControllerBase
         return Ok(RenewalRequestResponse.FromRequest(result.Request!));
     }
 
+    // request clarification for the renewal request
     [HttpPost("requests/{id:int}/request-clarification")]
     [Authorize(Roles = "DepartmentManager")]
     public async Task<IActionResult> PostClarification(int id, ManagerDecisionRequest data)
@@ -212,11 +221,13 @@ public class RenewalRequestsController : ControllerBase
         return Ok(RenewalRequestResponse.FromRequest((result.Request!)));
     }
 
+    // helper method for getting the user's id from the cookie claims
     private int GetCurrentUserId()
     {
         return int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
     }
 
+    // load the user from the id
     private async Task<User> LoadCurrentUser()
     {
         return await _db.Users

@@ -35,7 +35,7 @@ public class DocumentsController : ControllerBase
             .SingleAsync(u => u.Id == GetCurrentUserId());
     }
 
-    // helper function to cut the file name if it's longer than 255 characters, because otherwise it would throw a 500 error
+    // helper function to cut the original file name if it's longer than 255 characters, because otherwise it would throw a 500 error
     private static string CleanFileName(string fileName)
     {
         string name = Path.GetFileName(fileName);
@@ -47,6 +47,7 @@ public class DocumentsController : ControllerBase
     }
 
     // look for PDF commands that run code or start a program when a file is opened
+    // create an empty stream in RAM and copy the uploaded PDF's bytes into that stream
     private static async Task<bool> HasActiveContent(IFormFile file)
     {
         using var memory = new MemoryStream();
@@ -105,6 +106,7 @@ public class DocumentsController : ControllerBase
             return BadRequest("You can only upload PDF files.");
         }
 
+        // check that a file ends with the extension .pdf
         if (Path.GetExtension(file.FileName).ToLower() != ".pdf")
         {
             return BadRequest("Only .pdf files can be uploaded.");
@@ -115,12 +117,16 @@ public class DocumentsController : ControllerBase
             return BadRequest("PDF files with scripts or actions are not allowed.");
         }
 
-        // save the file in the Uploads folder with a unique name
+        // take the backend folder and append Uploads to it
         string folder = Path.Combine(Directory.GetCurrentDirectory(), "Uploads");
+        // if Uploads doesn't exist, create it
         Directory.CreateDirectory(folder);
+        // create a globally-unique identifier, 128-bit value
         string storedName = Guid.NewGuid() + ".pdf";
+        // get the full destination path by joining the folder and the generated file name
         string path = Path.Combine(folder, storedName);
 
+        // save the uploaded file to disk
         using (FileStream fileStream = new FileStream(path, FileMode.Create))
         {
             await file.CopyToAsync(fileStream);
@@ -372,14 +378,17 @@ public class DocumentsController : ControllerBase
 
         string path = Path.Combine(Directory.GetCurrentDirectory(), "Uploads", document.StoredFileName);
 
-
+        // check if the file still exists in Uploads
+        // because for example the file could exist in the database, but is deleted from Uploads folder
         if (!System.IO.File.Exists(path))
         {
             return NotFound("Unable to find the file.");
         }
         // the browser must not guess the file's content, it must trust that the file is pdf
+        // technically, it tells the browser to use the declared content type (application/pdf)
         Response.Headers["X-Content-Type-Options"] = "nosniff";
 
+        // read the file from the disk and send it as a download
         return PhysicalFile(path, "application/pdf", document.OriginalFileName);
     }
 

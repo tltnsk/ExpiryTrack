@@ -21,6 +21,7 @@ public class DashboardController : ControllerBase
     }
 
     // helper method for getting the user id from the authentication claims
+    // user represents the person making the current request
     private int GetCurrentUserId()
     {
         return int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);

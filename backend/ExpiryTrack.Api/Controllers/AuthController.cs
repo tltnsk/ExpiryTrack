@@ -34,9 +34,12 @@ public class AuthController : ControllerBase
             .Include(u => u.Department)
             .SingleOrDefaultAsync(u => u.Email == request.Email);
 
+        // here we give same answer for every failure, so nobody can find out which email exists
+        // error 401
         if (user == null || !user.IsActive)
             return Unauthorized("Invalid email or password.");
 
+        // error 401
         var result = new PasswordHasher<User>().VerifyHashedPassword(user, user.PasswordHash, request.Password);
         if (result == PasswordVerificationResult.Failed)
             return Unauthorized("Invalid email or password.");

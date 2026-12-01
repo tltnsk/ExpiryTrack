@@ -132,10 +132,7 @@ onMounted(async () => {
         periods.value = await periodsResponse.json()
     }
 
-    const historiesResponse = await fetch(`/api/items/${id}/history`)
-    if (historiesResponse.ok) {
-      histories.value = await historiesResponse.json()
-    }
+    await loadHistory()
 
     const documentsResponse = await fetch(`/api/items/${id}/documents`)
     if (documentsResponse.ok) {
@@ -171,6 +168,7 @@ async function cancelItem() {
 
         if (response.status === 200) {
             item.value = await response.json()
+            await loadHistory() // adds the 'Cancelled' row to the history tab
         } else if (response.status === 400) {
             cancelError.value = await response.text()
         } else {
@@ -208,6 +206,13 @@ async function reassignEmployee() {
   item.value = await response.json()
 }
 
+// loads the state history, used on pagge load and after the item is cancelled
+async function loadHistory() {
+  const historiesResponse = await fetch(`/api/items/${id}/history`)
+  if (historiesResponse.ok) {
+    histories.value = await historiesResponse.json()
+  }
+}
 function daysBetween(from: string, to: string): number {
   const oneDay = 1000 * 60 * 60 * 24
   return Math.round((new Date(to).getTime() - new Date(from).getTime()) / oneDay)
@@ -245,7 +250,7 @@ const daysWithoutCoverage = computed(() => gaps.value.reduce((sum, days) => sum 
 // how much the cost changed from the first period to the current one in %
 const costChange = computed(() => {
   const first = periods.value[0]?.cost ?? null
-  const last = periods.value.at(-1)?.cost ?? null
+  const last = periods.value[periods.value.length - 1]?.cost ?? null
   if (periods.value.length < 2 || first === null || last === null || first === 0) return null
   return Math.round((last - first) / first * 100)
 })

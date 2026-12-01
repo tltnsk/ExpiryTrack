@@ -97,6 +97,7 @@ async function loadRequest() {
     if (response.ok) {
         const data: RenewalRequest = await response.json()
         request.value = data
+        errorMessage.value = ''
     } else if (response.status === 404 || response.status === 400) {
         errorMessage.value = 'Request not found.'
     } else {

@@ -46,7 +46,7 @@ public class RenewalServiceTests
     }
 
     [Fact]
-    public async Task CategoryWithoutReview()
+    public async Task Submit_CategoryWithoutReview_GoesToManager()
     {
         using var db = TestData.CreateDb();
         var manager = new User { FirstName = "Test", LastName = "Manager", Email = "manager@test.com", RoleId = 3 };
@@ -71,7 +71,7 @@ public class RenewalServiceTests
     }
 
     [Fact]
-    public async Task FinancialReviewRequired_NoThreshold()
+    public async Task Submit_FinancialReviewRequired_NoThreshold()
     {
         using var db = TestData.CreateDb();
         var manager = new User { FirstName = "Test", LastName = "Manager", Email = "manager@test.com", RoleId = 3 };
@@ -115,7 +115,7 @@ public class RenewalServiceTests
     }
 
     [Fact]
-    public async Task CostBelowThreshold()
+    public async Task Submit_CostBelowThreshold_GoesToManager()
     {
         using var db = TestData.CreateDb();
         var manager = new User { FirstName = "Test", LastName = "Manager", Email = "manager@test.com", RoleId = 3 };
@@ -148,6 +148,77 @@ public class RenewalServiceTests
 
         Assert.NotNull(result.Error);
         Assert.Contains("There is no active finance officer", result.Error);
+        Assert.Empty(db.RenewalRequests);
+    }
+
+    [Fact]
+    public async Task Submit_ReviewRequired_NoCost_Refused()
+    {
+        // the category requires review, so a request without a cost is not allowed
+        using var db = TestData.CreateDb();
+        var manager = new User { FirstName = "Test", LastName = "Manager", Email = "manager@test.com", RoleId = 3 };
+        var item = TestData.AddItem(db, LifecycleState.ExpiringSoon, daysLeft: 20, manager: manager,
+            requiresFinancialReview: true);
+        var service = new RenewalService(db);
+
+        var result = await service.SubmitAsync(item.Id, item.ResponsibleUserId, SubmitData());
+
+        Assert.NotNull(result.Error);
+        Assert.Contains("cost", result.Error);
+        Assert.Null(result.Request);
+        Assert.Empty(db.RenewalRequests);
+        Assert.Empty(db.Notifications);
+    }
+
+    [Fact]
+    public async Task Submit_ExpiredItem_Works()
+    {
+        // a lapsed item can still be renewed
+        using var db = TestData.CreateDb();
+        var manager = new User { FirstName = "Test", LastName = "Manager", Email = "manager@test.com", RoleId = 3 };
+        var item = TestData.AddItem(db, LifecycleState.Expired, daysLeft: -400, manager: manager);
+        var service = new RenewalService(db);
+
+        var result = await service.SubmitAsync(item.Id, item.ResponsibleUserId, SubmitData(cost: 500));
+
+        Assert.Null(result.Error);
+        Assert.NotNull(result.Request);
+        Assert.Equal(RequestStatus.PendingManagerApproval, result.Request.Status);
+    }
+
+    [Fact]
+    public async Task Submit_ProposedDateNotAfterToday_Refused()
+    {
+        using var db = TestData.CreateDb();
+        var manager = new User { FirstName = "Test", LastName = "Manager", Email = "manager@test.com", RoleId = 3 };
+        var item = TestData.AddItem(db, LifecycleState.Expired, daysLeft: -400, manager: manager);
+        var service = new RenewalService(db);
+
+        // today is after the old expiration date, but it is not in the future
+        var data = SubmitData(cost: 500);
+        data.ProposedExpirationDate = DateOnly.FromDateTime(DateTime.UtcNow);
+        var result = await service.SubmitAsync(item.Id, item.ResponsibleUserId, data);
+
+        Assert.NotNull(result.Error);
+        Assert.Contains("later than today", result.Error);
+        Assert.Empty(db.RenewalRequests);
+    }
+
+    [Fact]
+    public async Task Submit_ProposedDayAfterExpiration_Refused()
+    {
+        using var db = TestData.CreateDb();
+        var manager = new User { FirstName = "Test", LastName = "Manager", Email = "manager@test.com", RoleId = 3 };
+        var item = TestData.AddItem(db, LifecycleState.ExpiringSoon, daysLeft: 10, manager: manager);
+        var service = new RenewalService(db);
+
+        // the new period would start and end on the same day
+        var data = SubmitData(cost: 500);
+        data.ProposedExpirationDate = item.CurrentPeriod!.ExpirationDate.AddDays(1);
+        var result = await service.SubmitAsync(item.Id, item.ResponsibleUserId, data);
+
+        Assert.NotNull(result.Error);
+        Assert.Contains("at least two days after", result.Error);
         Assert.Empty(db.RenewalRequests);
     }
 

@@ -177,7 +177,8 @@ const waitingForOthers = computed(() => dashboard.value ? dashboard.value.myOpen
 .box {
     padding: 16px 20px;
     border: 1px solid var(--border);
-    background-color: #f7f7f7;
+    background-color: #fafdff;
+    border-radius: 7px;
 }
 
 .box h3 {
@@ -244,7 +245,8 @@ const waitingForOthers = computed(() => dashboard.value ? dashboard.value.myOpen
     border: 1px solid var(--border);
     color: inherit;
     text-decoration: none;
-    background-color: rgb(233, 233, 245);
+    background-color: #fafdff;
+    border-radius: 5px;
 }
 
 .stat-card:hover {

@@ -186,8 +186,8 @@ h3 {
 
 .shade-5 { background-color: #3e81ec; }
 .shade-4 { background-color: #618fd8; }
-.shade-3 { background-color: #94bcfa; }
-.shade-2 { background-color: #96b8ef; }
+.shade-3 { background-color: #96b8ef; }
+.shade-2 { background-color: #accbfa; }
 .shade-1 { background-color: #bcd2f6; }
 .charts {
     display: grid;

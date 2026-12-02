@@ -217,6 +217,11 @@ h3 {
 .box {
     padding: 16px 20px;
     border: 1px solid var(--border);
+    background-color: #f1f5fe;
+}
+
+.departments tbody tr:hover {
+    background-color: #e2e9fb;
 }
 
 .departments {

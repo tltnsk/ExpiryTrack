@@ -134,6 +134,7 @@ const totalDepartmentCost = computed(() => {
 .box {
     padding: 16px 20px;
     border: 1px solid var(--border);
+    background-color: #ecf3f8;
 }
 
 .box h3 {
@@ -216,6 +217,23 @@ const totalDepartmentCost = computed(() => {
 
 .table-box {
     overflow-x: auto;
+}
+
+.table-link {
+    font-weight: 600;
+    white-space: nowrap;
+    text-decoration: none;
+    background-color: rgb(218, 225, 243);
+    padding: 3px;
+    border-radius: 5px;
+}
+
+.table-link:hover {
+    opacity: 0.9;
+}
+
+tbody tr:hover {
+    background: #dde9f2;
 }
 
 @media (max-width: 1100px) {
